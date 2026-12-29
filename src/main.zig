@@ -21,14 +21,14 @@
 //!     dropped.
 
 const std = @import("std");
-const Io = std.Io;
-const process = std.process;
-const heap = std.heap;
 const assert = std.debug.assert;
+const heap = std.heap;
+const Io = std.Io;
 const mem = std.mem;
-const posix = std.posix;
-const testing = std.testing;
 const linux = std.os.linux;
+const posix = std.posix;
+const process = std.process;
+const testing = std.testing;
 const builtin = @import("builtin");
 
 const use_safe_allocator = switch (builtin.mode) {
@@ -547,7 +547,8 @@ fn netlinkRecvDump(
 ) bool {
     if (!netlinkSendDump(fd, msg_type, seq)) return false;
     var recv_buf: [recv_buf_len]u8 = undefined;
-    while (true) {
+    var rounds: usize = 0;
+    while (rounds < max_netlink_rounds) : (rounds += 1) {
         const rc = linux.recvfrom(fd, &recv_buf, recv_buf.len, 0, null, null);
         if (linux.errno(rc) != .SUCCESS) return false;
         const n: usize = @intCast(rc);
@@ -557,6 +558,7 @@ fn netlinkRecvDump(
             .malformed => return false,
         }
     }
+    return false;
 }
 
 fn dumpLinkNames(fd: i32, out: *IfaceNames) bool {
@@ -2252,8 +2254,8 @@ test "writeBar zero total and partial fill" {
     const empty_bar = w2.buffered();
     try testing.expectEqual(@as(usize, 30), codepointCount(empty_bar));
     try testing.expectEqual(@as(usize, 30 * bar_empty.len), empty_bar.len);
-    try testing.expect(mem.startsWith(u8, empty_bar, bar_empty));
-    try testing.expect(mem.endsWith(u8, empty_bar, bar_empty));
+    try testing.expectStringStartsWith(empty_bar, bar_empty);
+    try testing.expectStringEndsWith(empty_bar, bar_empty);
 }
 
 /// max_length over the script's data-string list, min'd with 32.
@@ -2768,5 +2770,5 @@ test "writeDataRow truncation quirk" {
     const row = w.buffered();
     // 50 cells + the newline; golden rows measured without it are 50.
     try testing.expectEqual(@as(usize, 51), codepointCount(row));
-    try testing.expect(mem.endsWith(u8, row, "█... │\n"));
+    try testing.expectStringEndsWith(row, "█... │\n");
 }
